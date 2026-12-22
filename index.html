@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Protótipo · Casa térrea de esquina</title>
+<style>
+  :root { --papel:#e7e1d7; --tinta:#26211c; --acento:#a4542a; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--papel); color:var(--tinta); font-family:"Segoe UI",system-ui,sans-serif; overflow-x:hidden; }
+  #palco { position:fixed; inset:0; height:100vh; height:100dvh; display:flex; flex-direction:column; align-items:center; }
+  header, #janela, #cartao { width:100%; max-width:560px; }
+  header { padding:14px 20px 10px; }
+  header small { display:block; font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--acento); }
+  h1 { font:400 25px/1.15 Georgia,serif; }
+  #trilha { display:flex; gap:4px; margin-top:10px; }
+  #trilha button { flex:1; height:14px; border:0; background:none; cursor:pointer; position:relative; }
+  #trilha button::after { content:""; position:absolute; left:0; right:0; top:6px; height:2px; background:#26211c2b; }
+  #trilha button.on::after { background:var(--acento); }
+  #janela { flex:1; min-height:0; position:relative; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; }
+  #cartao { min-height:118px; padding:12px 20px calc(16px + env(safe-area-inset-bottom)); transition:opacity .25s; }
+  #num { font-size:11px; letter-spacing:.16em; color:var(--acento); }
+  h2 { font:400 24px/1.2 Georgia,serif; }
+  #texto { font-size:14px; line-height:1.45; }
+  #dica { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); background:#fffaf2e8; border-radius:40px; padding:8px 18px; font-size:13px; white-space:nowrap; transition:opacity .3s; }
+  #fim { position:fixed; inset:0; background:var(--papel); overflow-y:auto; opacity:0; pointer-events:none; transition:opacity .4s; padding:28px 20px 40px; }
+  #fim.on { opacity:1; pointer-events:auto; }
+  #fim > div { max-width:520px; margin:0 auto; }
+  #fim h2 { font-size:28px; margin-bottom:12px; }
+  ul { list-style:none; display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }
+  li { border:1px solid #26211c2e; border-radius:30px; padding:5px 12px; font-size:13px; }
+  .botao { display:block; text-align:center; background:var(--acento); color:#fff; text-decoration:none; border-radius:4px; padding:14px; font-weight:600; }
+  h3 { font:400 19px Georgia,serif; margin:24px 0 10px; }
+  .fotos { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
+  .fotos img { height:170px; border-radius:4px; }
+  .nota { font-size:12px; opacity:.65; margin-top:14px; }
+  #voltar { background:none; border:0; color:var(--acento); font-size:13px; cursor:pointer; margin-bottom:14px; }
+</style>
+</head>
+<body>
+<div id="rolo"></div>
+<div id="palco">
+  <header>
+    <small>Protótipo · Alphaville Bauru</small>
+    <h1>Casa térrea de esquina</h1>
+    <div id="trilha"></div>
+  </header>
+  <div id="janela"><canvas id="c"></canvas><div id="dica">Carregando a casa…</div></div>
+  <div id="cartao"><div id="num"></div><h2 id="nome"></h2><p id="texto"></p></div>
+</div>
+<section id="fim">
+  <div>
+    <button id="voltar">↑ Rever a casa</button>
+    <h2>Essa é a casa.</h2>
+    <ul>
+      <li>700 m² de terreno</li><li>360 m² construídos</li><li>Projeto de Marcos Caracho</li>
+      <li>Aquecimento solar pressurizado</li><li>Cisterna de água da chuva</li><li>Revestimentos Portinari</li>
+    </ul>
+    <h3>Cozinha e suítes</h3>
+    <div class="fotos">
+      <img src="fotos/5268.jpg" alt="Cozinha" loading="lazy">
+      <img src="fotos/5281.jpg" alt="Suíte principal" loading="lazy">
+      <img src="fotos/5284.jpg" alt="Closet da suíte principal" loading="lazy">
+      <img src="fotos/5272.jpg" alt="Banheiro" loading="lazy">
+    </div>
+    <p class="nota">Protótipo em teste. Móveis não inclusos. Imagens gravadas na própria casa.</p>
+  </div>
+</section>
+<script>
+'use strict';
+const WHATSAPP = '';                 // só números, com 55 e DDD
+const FPS = 15, TOTAL = 1053, PX = 14; // PX = pixels de rolagem por quadro
+const CAP = [                        // [segundo do vídeo, nome, texto]
+  [0,    'Entrada',         'Esquina, na parte plana do condomínio. Por fora, discreta.'],
+  [7.5,  'Hall de entrada', 'A parede de pedra e o verde pelos vidros.'],
+  [20,   'Sala de TV',      'Fechada: dá para assistir enquanto a sala tem visita.'],
+  [25,   'Estar',           'Aberto para o jardim por portas de vidro.'],
+  [30.5, 'Espaço gourmet',  'Churrasqueira e mesa grande, separadas da cozinha do dia a dia.'],
+  [40,   'Área externa',    'Jardim e mesa ao ar livre.'],
+  [47,   'Piscina',         'Com deck de cumaru.'],
+  [58,   'Spa',             'Jacuzzi ao lado da piscina.'],
+  [64.5, 'Do jardim',       'A casa toda aberta para a área externa.'],
+];
+
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+const img = new Array(TOTAL), ok = new Array(TOTAL).fill(false);
+let cur = 0, desenhado = -1, capAtual = -1, sujo = true, parouEm = 0;
+const hd = new Map();                // quadros em alta, só de onde a pessoa para
+const arq = (pasta, i) => pasta + '/q' + String(i + 1).padStart(4, '0') + '.webp';
+
+function pedirAlta(i) {
+  if (hd.has(i)) return;
+  const im = new Image();
+  im.onload = () => { if (desenhado === i) sujo = true; };
+  im.src = arq('hd', i);
+  hd.set(i, im);
+  if (hd.size > 24) hd.delete(hd.keys().next().value);
+}
+
+// carrega primeiro 1 a cada 8 quadros (já dá para rolar), depois completa
+const fila = [], visto = new Set();
+for (const passo of [8, 4, 2, 1]) for (let i = 0; i < TOTAL; i += passo) if (!visto.has(i)) { visto.add(i); fila.push(i); }
+const base = Math.ceil(TOTAL / 8);
+let pedidos = 0, prontos = 0;
+function proximo() {
+  if (pedidos >= fila.length) return;
+  const i = fila[pedidos++], im = new Image();
+  im.onload = () => { ok[i] = true; prontos++; sujo = true; if (prontos === base) $('dica').textContent = 'Role para entrar na casa ↓'; proximo(); };
+  im.onerror = proximo;
+  im.src = arq('quadros', i);
+  img[i] = im;
+}
+for (let n = 0; n < 6; n++) proximo();
+
+function maisPerto(i) {
+  for (let d = 0; d < TOTAL; d++) {
+    if (i - d >= 0 && ok[i - d]) return i - d;
+    if (i + d < TOTAL && ok[i + d]) return i + d;
+  }
+  return -1;
+}
+
+function desenhar(i) {
+  const k = maisPerto(i);
+  if (k < 0) return;
+  const alta = hd.get(i);
+  const W = cv.width, H = cv.height, im = alta && alta.complete && alta.naturalWidth ? alta : img[k];
+  const inteiro = Math.min(W / im.width, H / im.height);
+  const esc = Math.min(Math.max(W / im.width, H / im.height), inteiro * 1.25); // enche a tela cortando pouco
+  const w = im.width * esc, h = im.height * esc;
+  ctx.clearRect(0, 0, W, H);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+}
+
+function medir() {
+  const r = $('janela').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  $('rolo').style.height = (TOTAL * PX + innerHeight * 2) + 'px';
+  sujo = true;
+}
+addEventListener('resize', medir);
+
+const irPara = s => scrollTo({ top: Math.round(s * FPS * PX) + 2, behavior: 'smooth' });
+CAP.forEach((c, n) => {
+  const b = document.createElement('button');
+  b.title = c[1]; b.setAttribute('aria-label', c[1]); b.onclick = () => irPara(c[0] + .5);
+  $('trilha').appendChild(b);
+});
+$('voltar').onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
+if (WHATSAPP) $('botao').href = 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent('Vi o tour da casa no Alphaville e quero visitar.');
+
+function quadro(agora) {
+  const alvo = Math.min(TOTAL - 1, Math.max(0, scrollY / PX));
+  cur += (alvo - cur) * .18;
+  if (Math.abs(alvo - cur) < .5) cur = alvo;
+  const i = Math.round(cur);
+  if (i !== desenhado) parouEm = agora;
+  if (i !== desenhado || sujo) { desenhar(i); desenhado = i; sujo = false; }
+  if (agora - parouEm > 140) pedirAlta(i);
+  let n = 0;
+  while (n + 1 < CAP.length && i / FPS >= CAP[n + 1][0]) n++;
+  if (n !== capAtual) {
+    capAtual = n;
+    $('num').textContent = String(n + 1).padStart(2, '0') + ' / ' + String(CAP.length).padStart(2, '0');
+    $('nome').textContent = CAP[n][1]; $('texto').textContent = CAP[n][2];
+    [...$('trilha').children].forEach((b, k) => b.classList.toggle('on', k <= n));
+  }
+  $('dica').style.opacity = scrollY < 40 ? 1 : 0;
+  $('fim').classList.toggle('on', scrollY > (TOTAL - 1) * PX + innerHeight * .5);
+  requestAnimationFrame(quadro);
+}
+medir();
+requestAnimationFrame(quadro);
+</script>
+</body>
+</html>
